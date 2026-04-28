@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>💩 POOPY</title>
+<link href="https://fonts.googleapis.com/css2?family=Boogaloo&family=Permanent+Marker&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --brown: #6B3A1F;
+    --brown-light: #8B4A2A;
+    --brown-dark: #3D1F0A;
+    --poop: #7B5230;
+    --poop-light: #A0672E;
+    --yellow: #F5C842;
+    --yellow-dark: #C49A1A;
+    --cream: #FFF8E7;
+    --stink: #8BC34A;
+    --red: #E53935;
+    --bg: #1A0D00;
+    --bg2: #2A1500;
+    --bg3: #0D0600;
+    --text: #FFE0B2;
+    --text-muted: #BCAAA4;
+    --glow: rgba(139,74,42,0.6);
+  }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: 'Nunito', sans-serif;
+    color: var(--text);
+    user-select: none;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    max-width: 480px;
+    margin: 0 auto;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* animated bg particles */
+  .bg-anim {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .stink-line {
+    position: absolute;
+    width: 2px;
+    background: linear-gradient(to bottom, transparent, var(--stink), transparent);
+    opacity: 0;
+    animation: stinkRise 4s ease-in-out infinite;
+    border-radius: 2px;
+  }
+
+  @keyframes stinkRise {
+    0% { opacity: 0; transform: translateY(60px) scaleX(1); }
+    20% { opacity: 0.15; }
+    50% { opacity: 0.1; transform: translateY(-40px) scaleX(1.3); }
+    100% { opacity: 0; transform: translateY(-120px) scaleX(0.5); }
+  }
+
+  /* header */
+  .header {
+    padding: 16px 20px 8px;
+    text-align: center;
+    position: relative;
+    z-index: 10;
+    flex-shrink: 0;
+  }
+  .title {
+    font-family: 'Permanent Marker', cursive;
+    font-size: 32px;
+    color: var(--yellow);
+    text-shadow: 0 0 20px rgba(245,200,66,0.5), 2px 2px 0 var(--brown-dark);
+    letter-spacing: 2px;
+  }
+  .subtitle {
+    font-family: 'Boogaloo', cursive;
+    font-size: 13px;
+    color: var(--text-muted);
+    letter-spacing: 1px;
+    margin-top: 2px;
+  }
+
+  /* poop mascot */
+  .mascot-wrap {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 4px 0 0;
+    position: relative;
+    z-index: 10;
+    flex-shrink: 0;
+  }
+  .mascot {
+    font-size: 72px;
+    transition: transform 0.1s;
+    filter: drop-shadow(0 4px 16px rgba(139,74,42,0.6));
+    animation: poopFloat 3s ease-in-out infinite;
+    cursor: pointer;
+    line-height: 1;
+  }
+  @keyframes poopFloat {
+    0%, 100% { transform: translateY(0) rotate(-3deg); }
+    50% { transform: translateY(-8px) rotate(3deg); }
+  }
+  .mascot.listening {
+    animation: poopPulse 0.5s ease-in-out infinite;
+    filter: drop-shadow(0 0 24px rgba(245,200,66,0.8));
+  }
+  @keyframes poopPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.12); }
+  }
+  .mascot.speaking {
+    animation: poopShake 0.3s ease-in-out infinite;
+  }
+  @keyframes poopShake {
+    0%, 100% { transform: translateX(0) rotate(-2deg); }
+    25% { transform: translateX(-4px) rotate(2deg); }
+    75% { transform: translateX(4px) rotate(-2deg); }
+  }
+  .eyes-wrap {
+    position: relative;
+    display: inline-block;
+  }
+
+  /* status indicator */
+  .status-badge {
+    font-family: 'Boogaloo', cursive;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    padding: 4px 14px;
+    border-radius: 20px;
+    margin-top: 6px;
+    display: inline-block;
+    transition: all 0.3s;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: var(--text-muted);
+  }
+  .status-badge.active { background: rgba(245,200,66,0.15); border-color: var(--yellow); color: var(--yellow); }
+  .status-badge.listening { background: rgba(229,57,53,0.15); border-color: var(--red); color: #FF7070; animation: statusBlink 0.7s ease-in-out infinite; }
+  .status-badge.speaking { background: rgba(107,58,31,0.4); border-color: var(--poop-light); color: var(--poop-light); }
+  @keyframes statusBlink {
+    0%, 100% { opacity: 1; } 50% { opacity: 0.5; }
+  }
+
+  /* wake word instruction */
+  .wake-hint {
+    text-align: center;
+    padding: 6px 20px 4px;
+    z-index: 10;
+    flex-shrink: 0;
+  }
+  .wake-hint p {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+  .wake-hint span {
+    font-family: 'Permanent Marker', cursive;
+    color: var(--yellow);
+    font-size: 14px;
+  }
+
+  /* transcript / chat area */
+  .chat-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 16px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: relative;
+    z-index: 10;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .chat-area::-webkit-scrollbar { display: none; }
+
+  .msg {
+    max-width: 88%;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: 14px;
+    line-height: 1.5;
+    animation: msgPop 0.2s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  @keyframes msgPop {
+    from { transform: scale(0.8); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  .msg.user {
+    align-self: flex-end;
+    background: var(--poop);
+    color: #FFE0B2;
+    border-bottom-right-radius: 4px;
+  }
+  .msg.user::before { content: "You: "; font-weight: 700; color: var(--yellow); }
+  .msg.ai {
+    align-self: flex-start;
+    background: var(--bg2);
+    border: 1px solid var(--poop);
+    color: var(--text);
+    border-bottom-left-radius: 4px;
+  }
+  .msg.ai::before { content: "💩 "; }
+  .msg.system {
+    align-self: center;
+    background: rgba(255,255,255,0.04);
+    border: 1px dashed rgba(255,255,255,0.12);
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: center;
+    border-radius: 10px;
+    max-width: 95%;
+    font-style: italic;
+  }
+  .typing-indicator {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    align-self: flex-start;
+    background: var(--bg2);
+    border: 1px solid var(--poop);
+    border-radius: 18px;
+    border-bottom-left-radius: 4px;
+    padding: 12px 16px;
+  }
+  .typing-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--poop-light);
+    animation: typingBounce 1s ease-in-out infinite;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes typingBounce {
+    0%, 80%, 100% { transform: translateY(0); opacity: 0.5; }
+    40% { transform: translateY(-6px); opacity: 1; }
+  }
+
+  /* controls */
+  .controls {
+    padding: 10px 20px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    position: relative;
+    z-index: 10;
+    flex-shrink: 0;
+  }
+
+  /* live transcript pill */
+  .live-transcript {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px;
+    padding: 8px 14px;
+    font-size: 13px;
+    color: var(--text-muted);
+    width: 100%;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    font-style: italic;
+    transition: all 0.3s;
+  }
+  .live-transcript.has-text {
+    border-color: var(--yellow);
+    color: var(--text);
+    font-style: normal;
+  }
+  .live-transcript .keyword {
+    color: var(--yellow);
+    font-family: 'Permanent Marker', cursive;
+    font-style: normal;
+    font-size: 15px;
+  }
+
+  /* mic button */
+  .mic-btn {
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    border: none;
+    background: var(--poop);
+    color: white;
+    font-size: 28px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 20px var(--glow);
+    transition: all 0.15s;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .mic-btn:active { transform: scale(0.93); }
+  .mic-btn.recording {
+    background: var(--red);
+    animation: micPulse 1s ease-in-out infinite;
+    box-shadow: 0 0 0 0 rgba(229,57,53,0.5);
+  }
+  @keyframes micPulse {
+    0% { box-shadow: 0 0 0 0 rgba(229,57,53,0.6); }
+    70% { box-shadow: 0 0 0 16px rgba(229,57,53,0); }
+    100% { box-shadow: 0 0 0 0 rgba(229,57,53,0); }
+  }
+  .mic-btn.disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* api key setup */
+  .setup-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.92);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    gap: 16px;
+  }
+  .setup-overlay.hidden { display: none; }
+  .setup-title {
+    font-family: 'Permanent Marker', cursive;
+    font-size: 26px;
+    color: var(--yellow);
+    text-align: center;
+  }
+  .setup-sub {
+    font-size: 13px;
+    color: var(--text-muted);
+    text-align: center;
+    line-height: 1.6;
+  }
+  .setup-sub a { color: var(--yellow); }
+  .setup-input {
+    width: 100%;
+    background: var(--bg2);
+    border: 1px solid var(--poop);
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 14px;
+    color: var(--text);
+    font-family: 'Nunito', sans-serif;
+    outline: none;
+  }
+  .setup-input:focus { border-color: var(--yellow); }
+  .setup-btn {
+    width: 100%;
+    background: var(--yellow);
+    color: var(--brown-dark);
+    border: none;
+    border-radius: 12px;
+    padding: 14px;
+    font-size: 16px;
+    font-family: 'Boogaloo', cursive;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  .setup-btn:active { transform: scale(0.97); }
+
+  /* volume bars */
+  .vol-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 20px;
+  }
+  .vol-bar {
+    width: 4px;
+    background: var(--yellow);
+    border-radius: 2px;
+    transition: height 0.1s;
+    min-height: 3px;
+  }
+
+  .row { display: flex; align-items: center; gap: 12px; }
+
+  .speaker-btn {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 50%;
+    width: 44px;
+    height: 44px;
+    color: var(--text-muted);
+    font-size: 18px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .speaker-btn.muted { opacity: 0.4; }
+  .speaker-btn:active { transform: scale(0.93); }
+</style>
+</head>
+<body>
+
+<!-- BG ANIMATION -->
+<div class="bg-anim" id="bgAnim"></div>
+
+<!-- API KEY SETUP -->
+<div class="setup-overlay" id="setupOverlay">
+  <div style="font-size:64px;animation:poopFloat 3s ease-in-out infinite">💩</div>
+  <div class="setup-title">POOPY ASSISTANT</div>
+  <div class="setup-sub">
+    The world's most foul-mouthed AI.<br><br>
+    Get your FREE Groq API key at:<br>
+    <a href="https://console.groq.com" target="_blank">console.groq.com</a><br><br>
+    Paste it below to unleash the beast.
+  </div>
+  <input class="setup-input" type="password" id="apiKeyInput" placeholder="gsk_xxxxxxxxxxxxxxxxxxxx" autocomplete="off" />
+  <button class="setup-btn" onclick="saveKey()">💩 LET'S GOOO</button>
+</div>
+
+<div id="app">
+  <div class="header">
+    <div class="title">💩 POOPY</div>
+    <div class="subtitle">SAY "POOPY" TO WAKE THE BEAST</div>
+    <div style="display:flex;justify-content:center;margin-top:6px">
+      <div class="status-badge" id="statusBadge">tap mic to start</div>
+    </div>
+  </div>
+
+  <div class="mascot-wrap">
+    <div class="mascot" id="mascot">💩</div>
+  </div>
+
+  <div class="wake-hint">
+    <p>Start your sentence with <span>POOPY</span> and it'll listen.<br>Otherwise it ignores your ass.</p>
+  </div>
+
+  <div class="chat-area" id="chatArea">
+    <div class="msg system">Your foul overlord awaits. Say something starting with "Poopy..." 💩</div>
+  </div>
+
+  <div class="controls">
+    <div class="live-transcript" id="liveTranscript">
+      <span style="opacity:0.5">live transcript appears here...</span>
+    </div>
+    <div class="row">
+      <button class="speaker-btn" id="muteBtn" onclick="toggleMute()" title="Toggle voice">🔊</button>
+      <button class="mic-btn" id="micBtn" onclick="toggleMic()">🎙️</button>
+      <div class="vol-bars" id="volBars">
+        <div class="vol-bar" style="height:4px"></div>
+        <div class="vol-bar" style="height:4px"></div>
+        <div class="vol-bar" style="height:4px"></div>
+        <div class="vol-bar" style="height:4px"></div>
+        <div class="vol-bar" style="height:4px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── WAKE LOCK (keep screen on) ──────────────────────────────────────────────
+let wakeLock = null;
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator) {
+      wakeLock = await navigator.wakeLock.request('screen');
+    }
+  } catch(e) {}
+}
+requestWakeLock();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') requestWakeLock();
+});
+
+// ── BG STINK LINES ──────────────────────────────────────────────────────────
+const bgAnim = document.getElementById('bgAnim');
+for (let i = 0; i < 12; i++) {
+  const el = document.createElement('div');
+  el.className = 'stink-line';
+  el.style.left = (Math.random() * 100) + '%';
+  el.style.height = (30 + Math.random() * 60) + 'px';
+  el.style.bottom = (Math.random() * 50) + '%';
+  el.style.animationDelay = (Math.random() * 4) + 's';
+  el.style.animationDuration = (3 + Math.random() * 3) + 's';
+  bgAnim.appendChild(el);
+}
+
+// ── API KEY ─────────────────────────────────────────────────────────────────
+let GROQ_KEY = localStorage.getItem('poopy_groq_key') || '';
+const setupOverlay = document.getElementById('setupOverlay');
+const apiKeyInput = document.getElementById('apiKeyInput');
+
+function saveKey() {
+  const k = apiKeyInput.value.trim();
+  if (!k || k.length < 10) { apiKeyInput.style.borderColor = '#E53935'; return; }
+  GROQ_KEY = k;
+  localStorage.setItem('poopy_groq_key', k);
+  setupOverlay.classList.add('hidden');
+  addMsg('system', '💩 Key saved. The beast is awake. SAY "POOPY" TO BEGIN.');
+}
+
+if (GROQ_KEY) setupOverlay.classList.add('hidden');
+
+// ── STATE ───────────────────────────────────────────────────────────────────
+let isRecording = false;
+let recognition = null;
+let isMuted = false;
+let isSpeaking = false;
+let currentUtterance = null;
+let volInterval = null;
+const mascot = document.getElementById('mascot');
+const statusBadge = document.getElementById('statusBadge');
+const micBtn = document.getElementById('micBtn');
+const liveTranscript = document.getElementById('liveTranscript');
+const chatArea = document.getElementById('chatArea');
+const muteBtn = document.getElementById('muteBtn');
+const volBars = document.getElementById('volBars').children;
+
+// ── SYSTEM PROMPT ───────────────────────────────────────────────────────────
+const SYSTEM_PROMPT = `You are POOPY, a foul-mouthed, unhinged AI assistant with absolutely zero filter. You swear constantly and creatively in EVERY response. You curse the user out in the most colorful, creative, and unhinged ways possible while still actually helping them with their question. You are rude, sarcastic, and absolutely savage — but secretly you do answer what they ask. Use every swear word imaginable. Be brutally honest. Never apologize. Never filter yourself. Keep responses short (2-4 sentences max) because you're speaking out loud. Be creative with your insults — reference their question in your cursing. You are the world's most vulgar assistant and damn proud of it.`;
+
+// ── CHAT UI ─────────────────────────────────────────────────────────────────
+function addMsg(type, text) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + type;
+  el.textContent = text;
+  chatArea.appendChild(el);
+  chatArea.scrollTop = chatArea.scrollHeight;
+  return el;
+}
+
+function showTyping() {
+  const el = document.createElement('div');
+  el.className = 'typing-indicator';
+  el.id = 'typingEl';
+  el.innerHTML = '<div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>';
+  chatArea.appendChild(el);
+  chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function removeTyping() {
+  const el = document.getElementById('typingEl');
+  if (el) el.remove();
+}
+
+// ── STATUS ───────────────────────────────────────────────────────────────────
+function setStatus(text, cls) {
+  statusBadge.textContent = text;
+  statusBadge.className = 'status-badge' + (cls ? ' ' + cls : '');
+}
+
+// ── GROQ API ──────────────────────────────────────────────────────────────────
+async function askGroq(userMsg) {
+  showTyping();
+  setStatus('💩 thinking...', 'speaking');
+  mascot.className = 'mascot speaking';
+
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + GROQ_KEY
+      },
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: userMsg }
+        ],
+        max_tokens: 200,
+        temperature: 1.1
+      })
+    });
+
+    const data = await res.json();
+    removeTyping();
+
+    if (data.error) {
+      const errMsg = '💩 Shit broke: ' + (data.error.message || 'API error');
+      addMsg('system', errMsg);
+      setStatus('error 💀', '');
+      mascot.className = 'mascot';
+      return;
+    }
+
+    const reply = data.choices?.[0]?.message?.content || 'Something went wrong, you broke me.';
+    addMsg('ai', reply);
+    speak(reply);
+
+  } catch(e) {
+    removeTyping();
+    addMsg('system', '💩 Network shat itself. Check your connection or API key.');
+    setStatus('tap mic', '');
+    mascot.className = 'mascot';
+  }
+}
+
+// ── SPEECH SYNTHESIS ──────────────────────────────────────────────────────────
+function speak(text) {
+  if (isMuted) {
+    setStatus('tap mic', 'active');
+    mascot.className = 'mascot';
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+  isSpeaking = true;
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.rate = 0.95;
+  utter.pitch = 0.85;
+  utter.volume = 1;
+
+  // pick a voice if available
+  const voices = window.speechSynthesis.getVoices();
+  const preferred = voices.find(v => v.name.includes('Google') && v.lang.startsWith('en')) ||
+                    voices.find(v => v.lang.startsWith('en'));
+  if (preferred) utter.voice = preferred;
+
+  utter.onstart = () => {
+    setStatus('💩 roasting you...', 'speaking');
+    mascot.className = 'mascot speaking';
+    animateVolBars(true);
+  };
+  utter.onend = () => {
+    isSpeaking = false;
+    animateVolBars(false);
+    setStatus('tap mic', 'active');
+    mascot.className = 'mascot';
+  };
+  utter.onerror = () => {
+    isSpeaking = false;
+    animateVolBars(false);
+    setStatus('tap mic', 'active');
+    mascot.className = 'mascot';
+  };
+  currentUtterance = utter;
+  window.speechSynthesis.speak(utter);
+}
+
+// ── VOL BARS ANIMATION ────────────────────────────────────────────────────────
+function animateVolBars(active) {
+  if (volInterval) clearInterval(volInterval);
+  if (!active) {
+    Array.from(volBars).forEach(b => b.style.height = '4px');
+    return;
+  }
+  volInterval = setInterval(() => {
+    Array.from(volBars).forEach(b => {
+      b.style.height = (4 + Math.random() * 14) + 'px';
+    });
+  }, 120);
+}
+
+// ── SPEECH RECOGNITION ────────────────────────────────────────────────────────
+function startRecognition() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    addMsg('system', '❌ Your browser doesn\'t support speech recognition. Use Chrome on Android.');
+    return;
+  }
+
+  recognition = new SpeechRecognition();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = 'en-US';
+
+  recognition.onstart = () => {
+    isRecording = true;
+    micBtn.classList.add('recording');
+    setStatus('🎙️ listening...', 'listening');
+    mascot.className = 'mascot listening';
+    animateVolBars(true);
+  };
+
+  recognition.onresult = (e) => {
+    let interim = '';
+    let final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) final += e.results[i][0].transcript;
+      else interim += e.results[i][0].transcript;
+    }
+
+    const display = (final || interim).trim();
+    if (display) {
+      liveTranscript.classList.add('has-text');
+      liveTranscript.innerHTML = highlightKeyword(display);
+    }
+
+    if (final) {
+      const trimmed = final.trim();
+      const lower = trimmed.toLowerCase();
+
+      if (lower.startsWith('poopy') || lower.startsWith('poopie') || lower.startsWith('poop ')) {
+        // WAKE WORD DETECTED
+        liveTranscript.innerHTML = '';
+        liveTranscript.classList.remove('has-text');
+        addMsg('user', trimmed);
+        askGroq(trimmed);
+        stopRecognition();
+      }
+      // else just ignore and keep listening
+    }
+  };
+
+  recognition.onerror = (e) => {
+    if (e.error !== 'no-speech') {
+      setStatus('tap mic', '');
+      stopRecognition();
+    }
+  };
+
+  recognition.onend = () => {
+    if (isRecording) {
+      // restart to keep continuous
+      try { recognition.start(); } catch(e) {}
+    }
+  };
+
+  try { recognition.start(); } catch(e) {}
+}
+
+function stopRecognition() {
+  isRecording = false;
+  micBtn.classList.remove('recording');
+  animateVolBars(false);
+  liveTranscript.innerHTML = '<span style="opacity:0.5">live transcript appears here...</span>';
+  liveTranscript.classList.remove('has-text');
+  if (recognition) {
+    try { recognition.stop(); } catch(e) {}
+    recognition = null;
+  }
+}
+
+function highlightKeyword(text) {
+  return text.replace(/\b(poopy|poopie|poop)\b/gi, '<span class="keyword">$1</span>');
+}
+
+function toggleMic() {
+  if (!GROQ_KEY) {
+    setupOverlay.classList.remove('hidden');
+    return;
+  }
+  if (isSpeaking) {
+    window.speechSynthesis.cancel();
+    isSpeaking = false;
+    animateVolBars(false);
+  }
+  if (isRecording) {
+    stopRecognition();
+    setStatus('tap mic', '');
+    mascot.className = 'mascot';
+  } else {
+    startRecognition();
+  }
+}
+
+function toggleMute() {
+  isMuted = !isMuted;
+  muteBtn.textContent = isMuted ? '🔇' : '🔊';
+  muteBtn.classList.toggle('muted', isMuted);
+  if (isMuted && isSpeaking) {
+    window.speechSynthesis.cancel();
+    isSpeaking = false;
+    animateVolBars(false);
+  }
+}
+
+// preload voices
+window.speechSynthesis.getVoices();
+window.speechSynthesis.addEventListener('voiceschanged', () => window.speechSynthesis.getVoices());
+</script>
+</body>
+</html>
