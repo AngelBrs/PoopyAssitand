@@ -434,10 +434,10 @@
   let isRecording = false;
   let isProcessing = false;
   let wakeLock = null;
-  let voices = [];
-  let voicesReady = false;
   let conversationHistory = [];
-  let ttsUnlocked = false;
+
+  // CRITICAL: Store utterance on window so it's never garbage collected by mobile browsers
+  window._currentUtterance = null;
 
   // ─── ELEMENTS ─────────────────────────────────────────────────────────────
   const micBtn = document.getElementById('micBtn');
@@ -453,126 +453,103 @@
   async function requestWakeLock() {
     try {
       if ('wakeLock' in navigator) {
+        if (wakeLock) return; // already held
         wakeLock = await navigator.wakeLock.request('screen');
         wakeLock.addEventListener('release', () => {
-          // Try to re-acquire if released
-          setTimeout(requestWakeLock, 1000);
+          wakeLock = null;
+          if (document.visibilityState === 'visible') setTimeout(requestWakeLock, 500);
         });
       }
-    } catch (e) {
-      console.log('Wake lock failed:', e);
-    }
+    } catch (e) { console.log('Wake lock:', e.message); }
   }
 
-  document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState === 'visible') {
-      await requestWakeLock();
-    }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') requestWakeLock();
   });
 
   // ─── VOICE LOADING ────────────────────────────────────────────────────────
-  function loadVoices() {
-    return new Promise((resolve) => {
-      const tryLoad = () => {
-        voices = speechSynthesis.getVoices();
-        if (voices.length > 0) {
-          voicesReady = true;
-          resolve(voices);
-        }
-      };
-      tryLoad();
-      if (!voicesReady) {
-        speechSynthesis.onvoiceschanged = () => {
-          tryLoad();
-          resolve(voices);
-        };
-        // Fallback timeout
-        setTimeout(() => {
-          voices = speechSynthesis.getVoices();
-          voicesReady = true;
-          resolve(voices);
-        }, 3000);
-      }
-    });
+  // Must be called early and waited on voiceschanged. Store globally.
+  window._voices = [];
+
+  function initVoices() {
+    window._voices = speechSynthesis.getVoices();
+    if (window._voices.length === 0) {
+      speechSynthesis.addEventListener('voiceschanged', () => {
+        window._voices = speechSynthesis.getVoices();
+      });
+    }
   }
 
   function getBestVoice() {
-    if (!voices.length) voices = speechSynthesis.getVoices();
-    // Prefer a chill male English voice
-    const preferred = [
-      'Google UK English Male',
-      'Alex',
-      'Daniel',
-      'Fred',
-      'Google US English',
-      'en-US',
-      'en-GB',
-      'en'
-    ];
-    for (const pref of preferred) {
-      const v = voices.find(v => v.name.includes(pref) || v.lang.startsWith(pref));
+    const vs = window._voices.length ? window._voices : speechSynthesis.getVoices();
+    // Priority list of voice names to try
+    const preferred = ['Google UK English Male','Daniel','Alex','Google US English','Karen','Moira'];
+    for (const name of preferred) {
+      const v = vs.find(v => v.name.includes(name));
       if (v) return v;
     }
-    // Fallback: any English voice
-    return voices.find(v => v.lang.startsWith('en')) || voices[0] || null;
+    // Any English voice
+    return vs.find(v => v.lang && v.lang.startsWith('en')) || vs[0] || null;
   }
 
-  // ─── TTS UNLOCK (mobile requires user gesture) ───────────────────────────
-  function unlockTTS() {
-    if (ttsUnlocked) return;
-    // Speak silent utterance to unlock audio context on mobile
-    const unlock = new SpeechSynthesisUtterance('');
-    unlock.volume = 0;
-    unlock.rate = 10;
-    speechSynthesis.speak(unlock);
-    ttsUnlocked = true;
-  }
-
-  // ─── SPEAK ────────────────────────────────────────────────────────────────
+  // ─── SPEAK — fully fixed for mobile Chrome/Android ────────────────────────
   function speak(text) {
     return new Promise((resolve) => {
-      // Cancel any ongoing speech
+      // Cancel first, then wait a tick — Android Chrome needs this gap
       speechSynthesis.cancel();
 
-      const utterance = new SpeechSynthesisUtterance(text);
-      const voice = getBestVoice();
-      if (voice) utterance.voice = voice;
-      utterance.lang = 'en-US';
-      utterance.rate = 0.92;
-      utterance.pitch = 0.85; // slightly lower = chill
-      utterance.volume = 1.0;
-
-      utterance.onstart = () => {
-        setPoopState('speaking');
-        setStatus('YAPPING AT YOU...', true);
-      };
-
-      utterance.onend = () => {
-        setPoopState('idle');
-        setStatus('Waiting for "Poopy..."', false);
-        resolve();
-      };
-
-      utterance.onerror = (e) => {
-        console.error('TTS error:', e);
-        setPoopState('idle');
-        setStatus('Waiting for "Poopy..."', false);
-        resolve();
-      };
-
-      // Chrome mobile bug: sometimes speech doesn't start — workaround
-      let speechStarted = false;
-      utterance.onstart = () => { speechStarted = true; setPoopState('speaking'); setStatus('YAPPING AT YOU...', true); };
-
-      speechSynthesis.speak(utterance);
-
-      // Failsafe: if speech hasn't started in 2s, resolve anyway
       setTimeout(() => {
-        if (!speechStarted) {
-          speechSynthesis.cancel();
-          resolve();
+        // Store on window to prevent garbage collection (critical mobile fix)
+        window._currentUtterance = new SpeechSynthesisUtterance(text);
+        const utt = window._currentUtterance;
+
+        const voice = getBestVoice();
+        if (voice) {
+          utt.voice = voice;
+          // MUST set both lang and voiceURI on Android Chrome or it silently fails
+          utt.lang = voice.lang;
+          utt.voiceURI = voice.voiceURI;
+        } else {
+          utt.lang = 'en-US';
         }
-      }, 2000);
+
+        utt.rate = 0.92;
+        utt.pitch = 0.85;
+        utt.volume = 1.0;
+
+        let resolved = false;
+        const done = () => {
+          if (resolved) return;
+          resolved = true;
+          setPoopState('idle');
+          setStatus('Waiting for "Poopy..."', false);
+          resolve();
+        };
+
+        utt.onstart = () => {
+          setPoopState('speaking');
+          setStatus('YAPPING AT YOU...', true);
+        };
+
+        utt.onend = done;
+        utt.onerror = (e) => {
+          console.error('TTS error:', e.error);
+          done();
+        };
+
+        setPoopState('speaking');
+        setStatus('TALKING...', true);
+        speechSynthesis.speak(utt);
+
+        // Failsafe: if not speaking after 3s, resolve so app doesn't freeze
+        setTimeout(() => {
+          if (!resolved && !speechSynthesis.speaking) {
+            console.warn('TTS stalled, moving on');
+            done();
+          }
+        }, 3000);
+
+      }, 150); // 150ms gap after cancel is key for Android
     });
   }
 
@@ -593,36 +570,28 @@
       },
       body: JSON.stringify({
         model: GROQ_MODEL,
-        messages: messages,
+        messages,
         max_tokens: 200,
         temperature: 1.1
       })
     });
 
     if (!response.ok) {
-      const err = await response.json();
+      const err = await response.json().catch(() => ({}));
       throw new Error(err.error?.message || `HTTP ${response.status}`);
     }
 
     const data = await response.json();
     const reply = data.choices[0].message.content;
     conversationHistory.push({ role: 'assistant', content: reply });
-
-    // Keep history from growing too large
-    if (conversationHistory.length > 20) {
-      conversationHistory = conversationHistory.slice(-16);
-    }
-
+    if (conversationHistory.length > 20) conversationHistory = conversationHistory.slice(-16);
     return reply;
   }
 
   // ─── SPEECH RECOGNITION ───────────────────────────────────────────────────
   function setupRecognition() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      showToast('Speech recognition not supported in this browser!');
-      return null;
-    }
+    if (!SR) { showToast('Use Chrome on Android for mic support!'); return null; }
 
     const rec = new SR();
     rec.continuous = false;
@@ -642,15 +611,12 @@
     };
 
     rec.onresult = (event) => {
-      let interim = '';
-      let final = '';
+      let final = '', interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const t = event.results[i][0].transcript;
-        if (event.results[i].isFinal) final += t;
-        else interim += t;
+        if (event.results[i].isFinal) final += t; else interim += t;
       }
-      const current = final || interim;
-      transcriptPreview.textContent = current;
+      transcriptPreview.textContent = final || interim;
       transcriptPreview.classList.add('has-text');
     };
 
@@ -659,17 +625,15 @@
       micBtn.classList.remove('recording');
       waveBars.classList.remove('active');
       micLabel.textContent = 'Tap to talk';
-      
-      const transcript = transcriptPreview.textContent.trim();
 
-      // Check wake word
+      const transcript = (transcriptPreview.textContent || '').trim();
       const lower = transcript.toLowerCase();
+
       if (!lower.startsWith(WAKE_WORD)) {
-        // Didn't say the wake word
         setPoopState('idle');
         setStatus('Waiting for "Poopy..."', false);
-        if (transcript && transcript !== 'Speak now...' && transcript !== 'Hold the mic and speak...') {
-          addMessage('system-msg', `You didn't say "Poopy" first, dipstick 💩`);
+        if (transcript && transcript !== 'Speak now...') {
+          addMessage('system-msg', `Say "Poopy" first, genius 💩`);
           transcriptPreview.textContent = 'Say "Poopy" first!';
         } else {
           transcriptPreview.textContent = 'Hold the mic and speak...';
@@ -680,14 +644,11 @@
         return;
       }
 
-      // Extract actual message (remove wake word)
-      const userMsg = transcript.replace(/^poopy[,\s]*/i, '').trim() || 'hey';
-
+      const userMsg = transcript.replace(/^poopy[,.\s]*/i, '').trim() || 'hey';
       addMessage('user', transcript);
       transcriptPreview.textContent = '';
       transcriptPreview.classList.remove('has-text');
 
-      // Think
       setPoopState('thinking');
       setStatus('THINKING (barely)...', true);
       micBtn.disabled = true;
@@ -698,9 +659,8 @@
         await speak(reply);
       } catch (e) {
         console.error(e);
-        const errMsg = "What the f*ck happened to my brain? Error: " + e.message;
-        addMessage('assistant', errMsg);
-        showToast('API Error: ' + e.message);
+        addMessage('assistant', 'Something broke you absolute disaster. Error: ' + e.message);
+        showToast('Error: ' + e.message);
         setPoopState('idle');
         setStatus('Waiting for "Poopy..."', false);
       }
@@ -710,7 +670,7 @@
     };
 
     rec.onerror = (event) => {
-      console.error('Speech error:', event.error);
+      console.error('Mic error:', event.error);
       isRecording = false;
       isProcessing = false;
       micBtn.classList.remove('recording');
@@ -731,31 +691,40 @@
 
   // ─── MIC BUTTON ───────────────────────────────────────────────────────────
   async function handleMicClick() {
-    // First interaction — unlock TTS and wake lock
-    unlockTTS();
-    await requestWakeLock();
-    await loadVoices();
+    // Every tap = user gesture. Use it to warm up TTS with a real (audible) speak
+    // then immediately cancel. This is the ONLY reliable unlock method on mobile.
+    if (!window._ttsWarmedUp) {
+      window._ttsWarmedUp = true;
+      const warm = new SpeechSynthesisUtterance(' ');
+      warm.volume = 0.01; // near-silent but real
+      warm.rate = 10;
+      window._warmUtterance = warm; // prevent GC
+      speechSynthesis.speak(warm);
+      setTimeout(() => speechSynthesis.cancel(), 200);
+    }
+
+    // Also request wake lock on first tap
+    requestWakeLock();
 
     if (isProcessing) return;
+
     if (isRecording) {
       recognition?.stop();
       return;
     }
-    if (!recognition) {
-      recognition = setupRecognition();
-      if (!recognition) return;
-    }
+
+    // Always create fresh recognition instance (avoids state bugs on mobile)
+    recognition = setupRecognition();
+    if (!recognition) return;
 
     isProcessing = true;
     try {
       recognition.start();
     } catch (e) {
-      // If already running, stop and restart
-      recognition.stop();
-      setTimeout(() => {
-        recognition = setupRecognition();
-        recognition?.start();
-      }, 300);
+      console.error('Rec start error:', e);
+      isProcessing = false;
+      micBtn.disabled = false;
+      showToast('Tap again to start mic');
     }
   }
 
@@ -795,18 +764,11 @@
   }
 
   // ─── INIT ─────────────────────────────────────────────────────────────────
-  // Pre-load voices in background
-  loadVoices();
-  
-  // Check browser support
+  initVoices();
+
   if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
     showToast('⚠️ Use Chrome on Android for best experience');
   }
-
-  // iOS requires user to tap to unlock speech
-  document.addEventListener('touchstart', () => {
-    if (!ttsUnlocked) unlockTTS();
-  }, { once: true });
 </script>
 </body>
 </html>
