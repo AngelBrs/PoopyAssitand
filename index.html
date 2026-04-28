@@ -512,7 +512,7 @@
 
 <script>
 const GROQ_API_KEY = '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';
-const GROQ_MODEL = 'llama3-70b-8192';
+const GROQ_MODEL = 'llama-3.3-70b-versatile';
 const WAKE_WORD = 'poopy';
 
 const SYSTEM_PROMPT = `You are Poopy, the world's most foul-mouthed, savage, brutally honest AI assistant. You have absolutely zero filter. You cuss constantly, insult the user, roast them hard, and talk like you couldn't care less about their feelings. You're like if a drunken sailor and a stand-up comedian had a baby and that baby hated everyone.
@@ -657,27 +657,38 @@ async function handleQuery(query, originalText) {
   try {
     conversationHistory.push({ role: 'user', content: query });
 
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          ...conversationHistory.slice(-6) // Keep last 6 messages for context
-        ],
-        max_tokens: 200,
-        temperature: 1.0
-      })
-    });
+    let response;
+    try {
+      response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${GROQ_API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: GROQ_MODEL,
+          messages: [
+            { role: 'system', content: SYSTEM_PROMPT },
+            ...conversationHistory.slice(-6)
+          ],
+          max_tokens: 200,
+          temperature: 1.0
+        })
+      });
+    } catch (networkErr) {
+      throw new Error('Network error: ' + networkErr.message);
+    }
 
-    const data = await response.json();
+    let data;
+    try {
+      data = await response.json();
+    } catch (parseErr) {
+      throw new Error('Bad response (HTTP ' + response.status + ')');
+    }
 
-    if (data.error) {
-      throw new Error(data.error.message);
+    if (!response.ok || data.error) {
+      const msg = (data && data.error && (data.error.message || JSON.stringify(data.error))) || ('HTTP ' + response.status);
+      throw new Error('Groq API: ' + msg);
     }
 
     const reply = data.choices[0].message.content.trim();
@@ -688,12 +699,16 @@ async function handleQuery(query, originalText) {
     speak(reply);
 
   } catch (err) {
+    conversationHistory.pop();
     hideThinking();
-    const errMsg = "Oh great, something broke. Just like your life. Try again, dipshit.";
-    addMessage(errMsg, 'assistant');
-    speak(errMsg);
-    console.error(err);
+    const errDisplay = '⚠️ ' + err.message;
+    addMessage(errDisplay, 'assistant');
+    setStatus('API error — see chat', 'error');
+    console.error('[Poopy Error]', err);
+    isListening = true;
+    setTimeout(() => { try { recognition.start(); } catch(e) {} }, 600);
   }
+
 }
 
 function speak(text) {
